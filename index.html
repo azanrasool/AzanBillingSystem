@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Azan Billing System</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 10px; background: #f9f9f9; }
+    h1 { text-align: center; font-size: 1.5em; }
+    .container { max-width: 100%; margin: auto; background: #fff; padding: 15px; border-radius: 10px; box-sizing: border-box; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.9em; }
+    th, td { border: 1px solid #ccc; padding: 6px; text-align: center; }
+    input, button { width: 100%; padding: 10px; margin: 5px 0; font-size: 1em; box-sizing: border-box; }
+    button { background: #007BFF; color: white; border: none; border-radius: 5px; cursor: pointer; }
+    button:hover { background: #0056b3; }
+    .secondary-btn { background: #dc3545; }
+    .secondary-btn:hover { background: #a71d2a; }
+    .history-btn { background: #28a745; }
+    .history-btn:hover { background: #1c7c31; }
+    @media (min-width: 600px) {
+      .input-row { display: flex; gap: 10px; }
+      .input-row input { flex: 1; }
+    }
+    #printArea, #historyModal { display: none; padding: 10px; font-size: 14px; }
+    #historyModal { background: white; border: 1px solid #ccc; position: fixed; top: 10%; left: 50%; transform: translateX(-50%); width: 90%; max-width: 500px; max-height: 80%; overflow-y: auto; z-index: 999; padding: 15px; border-radius: 10px; }
+    #historyModal h2 { margin-top: 0; }
+    #historyModal button { margin-top: 10px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Azan Billing System</h1>
+
+    <h2>Shop Information</h2>
+    <input type="text" id="shopName" placeholder="Shop Name" />
+    <input type="text" id="shopAddress" placeholder="Shop Address" />
+    <button class="secondary-btn" onclick="resetShopInfo()">Reset to Default</button>
+
+    <h2>Customer Details</h2>
+    <input type="text" id="customerName" placeholder="Customer Name" />
+
+    <h2>Add Product</h2>
+    <div class="input-row">
+      <input type="text" id="name" placeholder="Product Name" />
+      <input type="number" id="price" placeholder="Price" />
+      <input type="number" id="quantity" placeholder="Quantity" />
+    </div>
+    <button onclick="addProduct()">Add to Cart</button>
+
+    <h2>Cart</h2>
+    <table id="cartTable">
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Price</th>
+          <th>Quantity</th>
+          <th>Total</th>
+          <th>Remove</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+
+    <div class="totals">
+      <h3 id="grandTotal">Grand Total: PKR 0</h3>
+      <button onclick="printBill()">Print Bill</button>
+      <button onclick="downloadPDF()">Download PDF</button>
+      <button class="secondary-btn" onclick="clearCart()">Clear Cart</button>
+      <button class="history-btn" onclick="openHistory()">View History</button>
+    </div>
+  </div>
+
+  <div id="printArea"></div>
+
+  <div id="historyModal">
+    <h2>Today's Billing History</h2>
+    <div id="historyContent"></div>
+    <button class="secondary-btn" onclick="clearHistory()">Clear History</button>
+    <button onclick="closeHistory()">Close</button>
+  </div>
+
+  <script>
+    const defaultShopName = 'Azan Grocery Store';
+    const defaultShopAddress = '123 Main Street, Your City';
+    let cart = JSON.parse(localStorage.getItem('cart')) || [];
+    let history = JSON.parse(localStorage.getItem('history')) || [];
+
+    document.getElementById('shopName').value = localStorage.getItem('shopName') || defaultShopName;
+    document.getElementById('shopAddress').value = localStorage.getItem('shopAddress') || defaultShopAddress;
+    renderCart();
+
+    function addProduct() {
+      const name = document.getElementById('name').value.trim();
+      const price = parseFloat(document.getElementById('price').value);
+      const quantity = parseInt(document.getElementById('quantity').value);
+      if (!name || !price || !quantity) return alert('Please fill all fields');
+
+      cart.push({ name, price, quantity });
+      saveCart();
+      renderCart();
+      clearInputs();
+    }
+
+    function renderCart() {
+      const tbody = document.querySelector('#cartTable tbody');
+      tbody.innerHTML = '';
+      let total = 0;
+      cart.forEach((item, index) => {
+        const lineTotal = item.price * item.quantity;
+        total += lineTotal;
+        tbody.innerHTML += `
+          <tr>
+            <td>${item.name}</td>
+            <td>${item.price}</td>
+            <td>${item.quantity}</td>
+            <td>${lineTotal}</td>
+            <td><button onclick="removeItem(${index})">X</button></td>
+          </tr>
+        `;
+      });
+      document.getElementById('grandTotal').textContent = `Grand Total: PKR ${total}`;
+    }
+
+    function removeItem(index) {
+      cart.splice(index, 1);
+      saveCart();
+      renderCart();
+    }
+
+    function clearInputs() {
+      document.getElementById('name').value = '';
+      document.getElementById('price').value = '';
+      document.getElementById('quantity').value = '';
+    }
+
+    function clearCart() {
+      if (confirm('Clear all products?')) {
+        cart = [];
+        saveCart();
+        renderCart();
+      }
+    }
+
+    function saveCart() {
+      localStorage.setItem('cart', JSON.stringify(cart));
+    }
+
+    function resetShopInfo() {
+      document.getElementById('shopName').value = defaultShopName;
+      document.getElementById('shopAddress').value = defaultShopAddress;
+      localStorage.setItem('shopName', defaultShopName);
+      localStorage.setItem('shopAddress', defaultShopAddress);
+    }
+
+    function generateBillData() {
+      const customer = document.getElementById('customerName').value || 'Guest';
+      const shopName = document.getElementById('shopName').value;
+      const shopAddress = document.getElementById('shopAddress').value;
+      const date = new Date().toLocaleString();
+      let total = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
+      return { customer, shopName, shopAddress, date, items: [...cart], total };
+    }
+
+    function saveToHistory(bill) {
+      history.push(bill);
+      localStorage.setItem('history', JSON.stringify(history));
+    }
+
+    function printBill() {
+      if (cart.length === 0) return alert('Cart is empty!');
+      const bill = generateBillData();
+      saveToHistory(bill);
+      const printArea = document.getElementById('printArea');
+      let html = `<h2>${bill.shopName}</h2><p>${bill.shopAddress}</p><p>Customer: ${bill.customer}</p><p>${bill.date}</p><table><tr><th>Name</th><th>Price</th><th>Qty</th><th>Total</th></tr>`;
+      bill.items.forEach(i => {
+        html += `<tr><td>${i.name}</td><td>${i.price}</td><td>${i.quantity}</td><td>${i.price * i.quantity}</td></tr>`;
+      });
+      html += `</table><h3>Grand Total: PKR ${bill.total}</h3><p>Regards: Azan Billing System</p>`;
+      printArea.innerHTML = html;
+      printArea.style.display = 'block';
+      setTimeout(() => window.print(), 300);
+    }
+
+    function downloadPDF() {
+      if (cart.length === 0) return alert('Cart is empty!');
+      const bill = generateBillData();
+      saveToHistory(bill);
+      alert('PDF download function can be added similar to print.');
+    }
+
+    function openHistory() {
+      let content = '';
+      if (history.length === 0) {
+        content = '<p>No history found.</p>';
+      } else {
+        history.forEach((h, i) => {
+          content += `<div style="border-bottom:1px solid #ccc;margin-bottom:8px;">
+            <p><b>${h.shopName}</b><br>${h.shopAddress}</p>
+            <p>Customer: ${h.customer} | ${h.date}</p>
+            <p>Total: PKR ${h.total}</p>
+          </div>`;
+        });
+      }
+      document.getElementById('historyContent').innerHTML = content;
+      document.getElementById('historyModal').style.display = 'block';
+    }
+
+    function closeHistory() {
+      document.getElementById('historyModal').style.display = 'none';
+    }
+
+    function clearHistory() {
+      if (confirm('Clear all history?')) {
+        history = [];
+        localStorage.removeItem('history');
+        openHistory();
+      }
+    }
+  </script>
+</body>
+</html>
